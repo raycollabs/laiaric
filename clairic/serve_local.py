@@ -2,7 +2,28 @@
 import json
 import math
 import urllib.request
-import jsonschema
+
+try:
+    import jsonschema
+except ImportError:
+    jsonschema = None
+
+
+def _validate_schema(instance, schema):
+    # Sample: Validate instance against schema using jsonschema if installed, or check type and required keys.
+    if jsonschema is not None:
+        jsonschema.validate(instance=instance, schema=schema)
+        return True
+    if not isinstance(instance, dict):
+        raise ValueError("SCHEMA_TYPE_ERROR")
+    for req in schema.get("required", []):
+        if req not in instance:
+            raise ValueError(f"SCHEMA_MISSING: {req}")
+    props = schema.get("properties", {})
+    for key, val in instance.items():
+        if key not in props and schema.get("additionalProperties") is False:
+            raise ValueError(f"SCHEMA_EXTRA: {key}")
+    return True
 
 
 DEFAULT_SERVER_URL = "http://127.0.0.1:8080/v1/chat/completions"
@@ -46,8 +67,8 @@ def enrich_extraction(source_text, schema, raw_payload, token_logprobs=None):
     plain = {name: (entry.get("value") if isinstance(entry, dict) else entry) for name, entry in fields.items()}
     valid = True
     try:
-        jsonschema.validate(instance=plain, schema=schema)
-    except jsonschema.ValidationError:
+        _validate_schema(plain, schema)
+    except Exception:
         valid = False
 
     spans = {}
