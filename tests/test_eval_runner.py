@@ -45,6 +45,8 @@ class TestEvalRunner(unittest.TestCase):
         self.assertAlmostEqual(report["null_recall"], 1.0, places=6)
         self.assertAlmostEqual(report["evidence_accuracy"], 1.0, places=6)
         self.assertAlmostEqual(report["tokens_per_sec"], 42.0, places=6)
+        self.assertIn("general_unseen_schema", report["per_domain"])
+        self.assertAlmostEqual(report["per_domain"]["general_unseen_schema"]["field_f1"], 1.0, places=6)
 
 
 if __name__ == "__main__":

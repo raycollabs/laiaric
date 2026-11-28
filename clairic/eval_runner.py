@@ -19,6 +19,7 @@ def evaluate_dataset(rows, server_url=DEFAULT_SERVER_URL, model="local", request
     confidences = []
     correctness = []
     tps_values = []
+    domain_scores = {}
 
     for row in subset:
         req = build_local_teacher_request(row["text"], row["schema"], model=model)
@@ -41,7 +42,13 @@ def evaluate_dataset(rows, server_url=DEFAULT_SERVER_URL, model="local", request
         pred_fields = enriched["fields"] if isinstance(enriched["fields"], dict) else {}
         gold_vals = {k: v.get("value") for k, v in gold_fields.items()}
         pred_vals = {k: (pred_fields[k].get("value") if isinstance(pred_fields.get(k), dict) else None) for k in gold_fields}
-        f1_sum += field_exact_f1(gold_vals, pred_vals)["f1"]
+        row_f1 = field_exact_f1(gold_vals, pred_vals)["f1"]
+        f1_sum += row_f1
+        dom = row.get("domain", "unknown")
+        bucket = domain_scores.setdefault(dom, {"count": 0, "valid": 0, "f1_sum": 0.0})
+        bucket["count"] += 1
+        bucket["valid"] += 1 if enriched["valid"] else 0
+        bucket["f1_sum"] += row_f1
 
         for key, g_entry in gold_fields.items():
             g_val = g_entry.get("value")
@@ -63,6 +70,14 @@ def evaluate_dataset(rows, server_url=DEFAULT_SERVER_URL, model="local", request
 
     n = max(len(subset), 1)
     null_metrics = null_precision_recall(gold_nulls, pred_nulls)
+    per_domain = {
+        dom: {
+            "count": info["count"],
+            "schema_valid_rate": info["valid"] / max(info["count"], 1),
+            "field_f1": info["f1_sum"] / max(info["count"], 1),
+        }
+        for dom, info in sorted(domain_scores.items())
+    }
     return {
         "count": len(subset),
         "schema_valid_rate": valid_count / n,
@@ -73,6 +88,7 @@ def evaluate_dataset(rows, server_url=DEFAULT_SERVER_URL, model="local", request
         "evidence_accuracy": (ev_correct / ev_total) if ev_total else 1.0,
         "ece": expected_calibration_error(confidences, correctness),
         "tokens_per_sec": (sum(tps_values) / len(tps_values)) if tps_values else 0.0,
+        "per_domain": per_domain,
     }
 
 
