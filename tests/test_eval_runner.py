@@ -3,7 +3,7 @@ import json
 import math
 import unittest
 
-from clairic.eval_runner import evaluate_dataset
+from clairic.eval_runner import evaluate_dataset, select_balanced_rows
 
 
 class TestEvalRunner(unittest.TestCase):
@@ -47,6 +47,10 @@ class TestEvalRunner(unittest.TestCase):
         self.assertAlmostEqual(report["tokens_per_sec"], 42.0, places=6)
         self.assertIn("general_unseen_schema", report["per_domain"])
         self.assertAlmostEqual(report["per_domain"]["general_unseen_schema"]["field_f1"], 1.0, places=6)
+
+        many = [{"domain": "a", "id": 1}, {"domain": "a", "id": 2}, {"domain": "b", "id": 3}, {"domain": "b", "id": 4}]
+        picked = select_balanced_rows(many, per_domain=1)
+        self.assertEqual([x["id"] for x in picked], [1, 3])
 
 
 if __name__ == "__main__":

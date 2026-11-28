@@ -92,6 +92,19 @@ def evaluate_dataset(rows, server_url=DEFAULT_SERVER_URL, model="local", request
     }
 
 
+def select_balanced_rows(rows, per_domain):
+    # Sample: Pick up to per_domain rows from each domain in order so quick evals cover all 6 Durai domains.
+    buckets = {}
+    selected = []
+    for row in rows:
+        dom = row.get("domain", "unknown")
+        count = buckets.get(dom, 0)
+        if count < per_domain:
+            buckets[dom] = count + 1
+            selected.append(row)
+    return selected
+
+
 def load_s2_jsonl(path):
     # Sample: Load frozen S2 JSON lines from data/s2_eval/s2_eval.jsonl.
     rows = []

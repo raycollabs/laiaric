@@ -6,7 +6,7 @@ import subprocess
 import time
 import urllib.request
 
-from clairic.eval_runner import evaluate_dataset, load_s2_jsonl
+from clairic.eval_runner import evaluate_dataset, load_s2_jsonl, select_balanced_rows
 
 
 def wait_for_health(health_url, timeout_seconds=45):
@@ -71,17 +71,18 @@ def benchmark_gguf(gguf_path, eval_rows, server_bin, port=18090, limit=30, ts="1
 
 
 def main():
-    # Sample: Run S1 shootout on NuExtract3-Q8_0.gguf over 30 S2 items and save reports/s1_shootout.json.
+    # Sample: Run S1 shootout on gemma-4-12b-it-Q8_0.gguf over balanced S2 items and save reports/s1_shootout.json.
     parser = argparse.ArgumentParser()
     parser.add_argument("--gguf", action="append", required=True)
     parser.add_argument("--eval-jsonl", default=r"D:\Clairic\data\s2_eval\s2_eval.jsonl")
     parser.add_argument("--server-bin", default=r"D:\llama-flint\llama-server.exe")
-    parser.add_argument("--limit", type=int, default=30)
+    parser.add_argument("--per-domain", type=int, default=10)
+    parser.add_argument("--ts", default="12,10")
     parser.add_argument("--out", default=r"D:\Clairic\reports\s1_shootout.json")
     parser.add_argument("--reasoning-off", action="store_true")
     args = parser.parse_args()
 
-    rows = load_s2_jsonl(args.eval_jsonl)
+    rows = select_balanced_rows(load_s2_jsonl(args.eval_jsonl), per_domain=args.per_domain)
     results = []
     for index, gguf_path in enumerate(args.gguf):
         metrics = benchmark_gguf(
@@ -89,7 +90,8 @@ def main():
             rows,
             args.server_bin,
             port=18090 + index,
-            limit=args.limit,
+            limit=None,
+            ts=args.ts,
             reasoning_off=args.reasoning_off,
         )
         results.append(metrics)
