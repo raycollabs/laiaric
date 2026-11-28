@@ -1,13 +1,15 @@
 """Sample: Build convert_hf_to_gguf.py and llama-quantize commands for BF16, Q8_0, and Q4_K_M exports."""
+import os
 from pathlib import Path
 import subprocess
+import sys
 
 
-DEFAULT_CONVERTER = Path("D:/llama.cpp-prism/convert_hf_to_gguf.py")
-DEFAULT_QUANTIZER = Path("D:/llama-flint/llama-quantize.exe")
+DEFAULT_CONVERTER = Path("D:/llama.cpp-prism/convert_hf_to_gguf.py" if os.name == "nt" else "/mnt/d/llama.cpp-prism/convert_hf_to_gguf.py")
+DEFAULT_QUANTIZER = Path("D:/llama-flint/llama-quantize.exe" if os.name == "nt" else "/mnt/d/llama-flint/llama-quantize.exe")
 
 
-def build_quantize_plan(merged_dir, output_prefix, converter_script=DEFAULT_CONVERTER, quantizer_bin=DEFAULT_QUANTIZER, python_bin="python"):
+def build_quantize_plan(merged_dir, output_prefix, converter_script=DEFAULT_CONVERTER, quantizer_bin=DEFAULT_QUANTIZER, python_bin=sys.executable):
     # Sample: Pass D:/models/merged-bf16 and prefix D:/models/clairic-open. Return bf16, q8, and q4 paths and commands.
     merged = Path(merged_dir)
     prefix = Path(output_prefix)
