@@ -98,7 +98,7 @@ def run_sft(cfg, train_jsonl, val_jsonl, output_dir, max_steps=-1):
     model = model_cls.from_pretrained(
         cfg.base_model,
         quantization_config=bnb,
-        torch_dtype=torch.bfloat16,
+        dtype=torch.bfloat16,
         device_map="auto",
     )
     lora_cfg = LoraConfig(
@@ -110,11 +110,14 @@ def run_sft(cfg, train_jsonl, val_jsonl, output_dir, max_steps=-1):
     )
     raw_ds = load_dataset("json", data_files={"train": str(train_jsonl), "validation": str(val_jsonl)})
     ds = raw_ds.map(messages_to_prompt_completion, remove_columns=["messages"])
+    eff_batch = max(cfg.per_device_train_batch_size * cfg.gradient_accumulation_steps, 1)
+    est_steps = max_steps if max_steps > 0 else max(1, int((len(ds["train"]) / eff_batch) * cfg.num_train_epochs))
+    warmup_steps = max(1, int(round(est_steps * cfg.warmup_ratio)))
     args = TrlSFTConfig(
         output_dir=str(output_dir),
         learning_rate=cfg.learning_rate,
         lr_scheduler_type="cosine",
-        warmup_ratio=cfg.warmup_ratio,
+        warmup_steps=warmup_steps,
         num_train_epochs=cfg.num_train_epochs,
         per_device_train_batch_size=cfg.per_device_train_batch_size,
         gradient_accumulation_steps=cfg.gradient_accumulation_steps,
