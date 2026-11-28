@@ -9,10 +9,13 @@ import urllib.request
 from clairic.eval_runner import evaluate_dataset, load_s2_jsonl, select_balanced_rows
 
 
-def wait_for_health(health_url, timeout_seconds=45):
+def wait_for_health(health_url, proc=None, log_path=None, timeout_seconds=120):
     # Sample: Poll http://127.0.0.1:8080/health up to timeout_seconds until status is ok.
     deadline = time.time() + timeout_seconds
     while time.time() < deadline:
+        if proc is not None and proc.poll() is not None:
+            tail = Path(log_path).read_text(encoding="utf-8", errors="replace")[-1200:] if log_path and Path(log_path).is_file() else ""
+            raise RuntimeError(f"SERVER_EXITED({proc.returncode}): {tail}")
         try:
             with urllib.request.urlopen(health_url, timeout=2) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
@@ -20,7 +23,8 @@ def wait_for_health(health_url, timeout_seconds=45):
                     return True
         except Exception:
             time.sleep(1)
-    raise RuntimeError(f"SERVER_NOT_READY: {health_url}")
+    tail = Path(log_path).read_text(encoding="utf-8", errors="replace")[-1200:] if log_path and Path(log_path).is_file() else ""
+    raise RuntimeError(f"SERVER_NOT_READY: {health_url} {tail}")
 
 
 def assert_no_running_server():
@@ -30,7 +34,7 @@ def assert_no_running_server():
         raise RuntimeError("ACTIVE_LLAMA_SERVER_FOUND: stop existing server before starting S1 model")
 
 
-def benchmark_gguf(gguf_path, eval_rows, server_bin, port=18090, limit=30, ts="13,10", reasoning_off=False):
+def benchmark_gguf(gguf_path, eval_rows, server_bin, port=18090, limit=30, ts="13,10", ctx=8192, reasoning_off=False):
     # Sample: Start 1 llama-server on gguf_path, score limit rows from eval_rows, stop server, and return metrics dict.
     assert_no_running_server()
     cmd = [
@@ -40,7 +44,7 @@ def benchmark_gguf(gguf_path, eval_rows, server_bin, port=18090, limit=30, ts="1
         "-sm", "layer",
         "-mg", "0",
         "-ts", str(ts),
-        "-c", "16384",
+        "-c", str(ctx),
         "-np", "1",
         "-ctk", "q8_0",
         "-ctv", "q8_0",
@@ -52,22 +56,25 @@ def benchmark_gguf(gguf_path, eval_rows, server_bin, port=18090, limit=30, ts="1
     if reasoning_off:
         cmd.extend(["--reasoning", "off"])
 
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
-        wait_for_health(f"http://127.0.0.1:{port}/health", timeout_seconds=60)
-        report = evaluate_dataset(
-            eval_rows,
-            server_url=f"http://127.0.0.1:{port}/v1/chat/completions",
-            limit=limit,
-        )
-        report["model_file"] = Path(gguf_path).name
-        return report
-    finally:
-        proc.terminate()
+    log_path = Path(r"D:\Clairic\reports") / f"llama_server_{port}.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("w", encoding="utf-8") as log_f:
+        proc = subprocess.Popen(cmd, stdout=log_f, stderr=log_f)
         try:
-            proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+            wait_for_health(f"http://127.0.0.1:{port}/health", proc=proc, log_path=log_path, timeout_seconds=120)
+            report = evaluate_dataset(
+                eval_rows,
+                server_url=f"http://127.0.0.1:{port}/v1/chat/completions",
+                limit=limit,
+            )
+            report["model_file"] = Path(gguf_path).name
+            return report
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
 
 
 def main():
@@ -78,6 +85,7 @@ def main():
     parser.add_argument("--server-bin", default=r"D:\llama-flint\llama-server.exe")
     parser.add_argument("--per-domain", type=int, default=10)
     parser.add_argument("--ts", default="12,10")
+    parser.add_argument("--ctx", type=int, default=8192)
     parser.add_argument("--out", default=r"D:\Clairic\reports\s1_shootout.json")
     parser.add_argument("--reasoning-off", action="store_true")
     args = parser.parse_args()
@@ -92,6 +100,7 @@ def main():
             port=18090 + index,
             limit=None,
             ts=args.ts,
+            ctx=args.ctx,
             reasoning_off=args.reasoning_off,
         )
         results.append(metrics)
