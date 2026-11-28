@@ -23,8 +23,16 @@ def wait_for_health(health_url, timeout_seconds=45):
     raise RuntimeError(f"SERVER_NOT_READY: {health_url}")
 
 
+def assert_no_running_server():
+    # Sample: Refuse launch if another llama-server process is active so GPU memory stays bounded.
+    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq llama-server.exe"], capture_output=True, text=True, check=False)
+    if "llama-server.exe" in (out.stdout or ""):
+        raise RuntimeError("ACTIVE_LLAMA_SERVER_FOUND: stop existing server before starting S1 model")
+
+
 def benchmark_gguf(gguf_path, eval_rows, server_bin, port=18090, limit=30, ts="13,10", reasoning_off=False):
-    # Sample: Start llama-server on gguf_path, score limit rows from eval_rows, stop server, and return metrics dict.
+    # Sample: Start 1 llama-server on gguf_path, score limit rows from eval_rows, stop server, and return metrics dict.
+    assert_no_running_server()
     cmd = [
         str(server_bin),
         "-m", str(gguf_path),
