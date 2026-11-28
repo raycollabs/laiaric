@@ -12,7 +12,7 @@ from clairic.scrub import scrub_pii
 
 OPEN_TRAIN_SOURCES = (
     {"source_id": "suneeldk/text-json", "repo_id": "suneeldk/text-json", "license": "Apache-2.0"},
-    {"source_id": "guidance-ai/jsonschemabench", "repo_id": "guidance-ai/jsonschemabench", "license": "MIT"},
+    {"source_id": "epfl-dlab/JSONSchemaBench", "repo_id": "epfl-dlab/JSONSchemaBench", "license": "MIT"},
     {"source_id": "abr-6024/schema-json-extractor-synthetic", "repo_id": "abr-6024/schema-json-extractor-synthetic", "license": "Apache-2.0"},
 )
 
@@ -79,3 +79,28 @@ def fetch_suneeldk_text_json(eval_texts=(), limit=2000):
             rows.append(item)
     clean, removed = remove_eval_overlaps(rows, eval_texts, text_key="text", ngram=13)
     return {"rows": clean, "removed_overlap": removed}
+
+
+def fetch_jsonschemabench(config="Glaiveai2K", limit=500):
+    # Sample: Download epfl-dlab/JSONSchemaBench schemas into D:/hf-cache/datasets and keep valid dict schemas.
+    from datasets import load_dataset
+
+    assert_trainable_hf_dataset("epfl-dlab/JSONSchemaBench")
+    ds = load_dataset("epfl-dlab/JSONSchemaBench", config, split="train", cache_dir=os.environ["HF_DATASETS_CACHE"])
+    rows = []
+    for idx, row in enumerate(_safe_arrow_rows(ds)):
+        if limit is not None and idx >= limit:
+            break
+        raw_schema = row.get("json_schema") or row.get("schema")
+        if isinstance(raw_schema, str):
+            try:
+                parsed = json.loads(raw_schema)
+            except json.JSONDecodeError:
+                continue
+        elif isinstance(raw_schema, dict):
+            parsed = raw_schema
+        else:
+            continue
+        if isinstance(parsed, dict) and parsed.get("type") == "object":
+            rows.append({"id": f"jsb-{config.lower()}-{idx:05d}", "source_id": "epfl-dlab/JSONSchemaBench", "license": "MIT", "schema": parsed})
+    return rows
