@@ -34,11 +34,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-model", required=True)
     parser.add_argument("--adapter-dir", required=True)
-    parser.add_argument("--merged-dir", default="/mnt/d/models/clairic-merged-bf16")
-    parser.add_argument("--gguf-prefix", default="/mnt/d/models/clairic-open")
-    parser.add_argument("--eval-json", default="/mnt/d/Clairic/reports/s1_gemma4_12b_q8.json")
+    parser.add_argument("--merged-dir", default="/mnt/d/models/laiaric-merged-bf16")
+    parser.add_argument("--gguf-prefix", default="/mnt/d/models/laiaric-open")
+    parser.add_argument("--eval-json", default="/mnt/d/Clairic/reports/s1_nuextract3_q8.json")
     parser.add_argument("--sources-csv", default="/mnt/d/Clairic/data/data_sources.csv")
     parser.add_argument("--card-out", default="/mnt/d/Clairic/reports/MODEL_CARD.md")
+    parser.add_argument("--model-name", default="laiaric-open")
     args = parser.parse_args()
 
     merge_lora_to_bf16(args.base_model, args.adapter_dir, args.merged_dir)
@@ -48,7 +49,7 @@ def main():
     report = json.loads(Path(args.eval_json).read_text(encoding="utf-8"))["results"][0]
     with Path(args.sources_csv).open("r", encoding="utf-8") as handle:
         sources = list(csv.DictReader(handle))
-    card = render_model_card("clairic-open", args.base_model, "Apache-2.0", report, sources)
+    card = render_model_card(args.model_name, args.base_model, "Apache-2.0", report, sources)
     Path(args.card_out).write_text(card, encoding="utf-8")
     gate = check_release_gate(report, teacher_f1=report["field_f1"], base_f1=report["field_f1"])
     print(json.dumps({"gguf_plan": plan, "gate": gate}, indent=2))
