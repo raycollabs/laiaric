@@ -8,7 +8,7 @@ from clairic.eval_harness import null_precision_recall
 from clairic.label_verify import verify_label
 from clairic.schema_augment import rename_field
 from clairic.scrub import assert_safe_source_path, scrub_pii
-from clairic.serve_local import confidence_from_logprobs, find_unique_span, p_null_from_top_logprobs
+from clairic.serve_local import confidence_from_logprobs, enrich_extraction, find_unique_span, p_null_from_top_logprobs
 
 
 INVOICE_TEXT = "Invoice 4471 from Acme Ltd, total 1,250.00 USD, due 2026-12-15. Ref: Acme Ltd."
@@ -104,6 +104,18 @@ class TestServeLocal(unittest.TestCase):
         self.assertAlmostEqual(conf, math.exp(-0.2), places=6)
         p_null = p_null_from_top_logprobs([{"token": "null", "logprob": math.log(0.25)}, {"token": "\"Acme\"", "logprob": math.log(0.75)}])
         self.assertAlmostEqual(p_null, 0.25, places=6)
+
+        stream = [
+            {"token": '{"fields":{"vendor":{"value":', "logprob": -1.0},
+            {"token": '"Acme', "logprob": -0.1, "top_logprobs": [{"token": "null", "logprob": math.log(0.05)}]},
+            {"token": ' Ltd"', "logprob": -0.3},
+            {"token": ',"evidence":"Acme Ltd"}}}', "logprob": -0.9},
+        ]
+        schema = {"type": "object", "properties": {"vendor": {"type": ["string", "null"]}}, "required": ["vendor"]}
+        payload = {"fields": {"vendor": {"value": "Acme Ltd", "evidence": "Acme Ltd"}}}
+        res = enrich_extraction(INVOICE_TEXT, schema, payload, token_logprobs=stream)
+        self.assertAlmostEqual(res["field_confidences"]["vendor"], math.exp(-0.2), places=6)
+        self.assertAlmostEqual(res["field_p_null"]["vendor"], 0.05, places=6)
 
 
 class TestEvalHarness(unittest.TestCase):

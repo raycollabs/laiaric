@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from clairic.eval_harness import expected_calibration_error, field_exact_f1, null_precision_recall
+from clairic.eval_harness import _norm, expected_calibration_error, field_exact_f1, null_precision_recall
 from clairic.serve_local import DEFAULT_SERVER_URL, enrich_extraction, post_chat_json
 from clairic.teacher_batch import build_local_teacher_request
 
@@ -61,8 +61,8 @@ def evaluate_dataset(rows, server_url=DEFAULT_SERVER_URL, model="local", request
                 ev_total += 1
                 if isinstance(p_ev, str) and p_ev and p_ev in row["text"]:
                     ev_correct += 1
-            confidences.append(enriched["confidence"])
-            correctness.append(p_val == g_val)
+            confidences.append(enriched.get("field_confidences", {}).get(key, enriched["confidence"]))
+            correctness.append(_norm(p_val) == _norm(g_val))
 
         tps = (resp.get("timings") or {}).get("predicted_per_second")
         if isinstance(tps, (int, float)):

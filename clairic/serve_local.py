@@ -61,8 +61,54 @@ def p_null_from_top_logprobs(top_candidates):
     return min(max(total, 0.0), 1.0)
 
 
+def extract_value_logprobs(token_logprobs, field_name):
+    # Sample: Scan token logprobs stream for "<field_name>" then "value": and collect logprobs of the value tokens.
+    tokens = list(token_logprobs or [])
+    if not tokens:
+        return [], []
+    joined = []
+    offsets = []
+    pos = 0
+    for item in tokens:
+        tok = str(item.get("token", ""))
+        offsets.append((pos, pos + len(tok)))
+        joined.append(tok)
+        pos += len(tok)
+    full = "".join(joined)
+    marker = f'"{field_name}"'
+    f_idx = full.find(marker)
+    if f_idx < 0:
+        return [], []
+    v_idx = full.find('"value"', f_idx)
+    if v_idx < 0:
+        return [], []
+    colon = full.find(":", v_idx + 7)
+    if colon < 0:
+        return [], []
+    ev_idx = full.find('"evidence"', colon)
+    brace_end = full.find("}", colon)
+    end_candidates = [x for x in (ev_idx, brace_end) if x > colon]
+    end_pos = min(end_candidates) if end_candidates else len(full)
+    comma_idx = full.rfind(",", colon, end_pos)
+    if comma_idx > colon:
+        end_pos = comma_idx
+    val_lps = []
+    first_tops = []
+    for item, (s, e) in zip(tokens, offsets):
+        if e <= colon + 1 or s >= end_pos:
+            continue
+        tok = str(item.get("token", "")).strip()
+        if tok in ("", ":", ",", '"', "}", "{"):
+            continue
+        if not first_tops:
+            first_tops = item.get("top_logprobs") or []
+        if "logprob" in item:
+            val_lps.append(float(item["logprob"]))
+    return val_lps, first_tops
+
+
 def enrich_extraction(source_text, schema, raw_payload, token_logprobs=None):
-    # Sample: Attach spans, valid flag, complete flag, and overall logprob confidence to extracted fields.
+    # Sample: Attach spans, per-field confidence and p_null, valid flag, and complete flag to extracted fields.
     fields = raw_payload.get("fields", {}) if isinstance(raw_payload, dict) else {}
     plain = {name: (entry.get("value") if isinstance(entry, dict) else entry) for name, entry in fields.items()}
     valid = True
@@ -72,18 +118,30 @@ def enrich_extraction(source_text, schema, raw_payload, token_logprobs=None):
         valid = False
 
     spans = {}
+    field_confidences = {}
+    field_p_null = {}
     for name, entry in fields.items():
+        val_lps, first_tops = extract_value_logprobs(token_logprobs, name)
+        if val_lps:
+            field_confidences[name] = confidence_from_logprobs(val_lps)
+        field_p_null[name] = p_null_from_top_logprobs(first_tops)
         if not isinstance(entry, dict) or entry.get("value") is None:
             spans[name] = None
         else:
             spans[name] = find_unique_span(source_text, entry.get("evidence"))
 
     all_lp = [float(item["logprob"]) for item in (token_logprobs or []) if "logprob" in item]
-    overall_conf = confidence_from_logprobs(all_lp)
+    overall_conf = (
+        sum(field_confidences.values()) / len(field_confidences)
+        if field_confidences
+        else confidence_from_logprobs(all_lp)
+    )
     complete = bool(fields) and all(isinstance(v, dict) and "value" in v for v in fields.values())
     return {
         "fields": fields,
         "spans": spans,
+        "field_confidences": field_confidences,
+        "field_p_null": field_p_null,
         "confidence": overall_conf,
         "valid": valid,
         "complete": complete,
