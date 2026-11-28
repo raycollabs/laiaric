@@ -1,5 +1,9 @@
 """Sample: Validate 12B weight limit and configure 4-bit QLoRA SFT runs on WSL2 GPUs."""
 from dataclasses import dataclass
+import os
+
+os.environ.setdefault("HF_HOME", "/mnt/d/hf-cache")
+os.environ.setdefault("HF_DATASETS_CACHE", "/mnt/d/hf-cache/datasets")
 
 
 @dataclass
