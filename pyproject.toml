@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clairic"
+version = "0.1.0"
+description = "Open-weight structured JSON extractor tuned for Durai workflows."
+requires-python = ">=3.11"
+license = {text = "Apache-2.0"}
+dependencies = [
+  "jsonschema>=4.20",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

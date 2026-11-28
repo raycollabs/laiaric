@@ -1,0 +1,34 @@
+"""Sample: Build convert_hf_to_gguf.py and llama-quantize commands for BF16, Q8_0, and Q4_K_M exports."""
+from pathlib import Path
+import subprocess
+
+
+DEFAULT_CONVERTER = Path("D:/llama.cpp-prism/convert_hf_to_gguf.py")
+DEFAULT_QUANTIZER = Path("D:/llama-flint/llama-quantize.exe")
+
+
+def build_quantize_plan(merged_dir, output_prefix, converter_script=DEFAULT_CONVERTER, quantizer_bin=DEFAULT_QUANTIZER, python_bin="python"):
+    # Sample: Pass D:/models/merged-bf16 and prefix D:/models/clairic-open. Return bf16, q8, and q4 paths and commands.
+    merged = Path(merged_dir)
+    prefix = Path(output_prefix)
+    bf16_gguf = Path(f"{prefix}-BF16.gguf")
+    q8_gguf = Path(f"{prefix}-Q8_0.gguf")
+    q4_gguf = Path(f"{prefix}-Q4_K_M.gguf")
+    convert_cmd = [str(python_bin), str(converter_script), str(merged), "--outtype", "bf16", "--outfile", str(bf16_gguf)]
+    q8_cmd = [str(quantizer_bin), str(bf16_gguf), str(q8_gguf), "Q8_0"]
+    q4_cmd = [str(quantizer_bin), str(bf16_gguf), str(q4_gguf), "Q4_K_M"]
+    return {
+        "bf16_gguf": str(bf16_gguf),
+        "q8_gguf": str(q8_gguf),
+        "q4_gguf": str(q4_gguf),
+        "convert_cmd": convert_cmd,
+        "q8_cmd": q8_cmd,
+        "q4_cmd": q4_cmd,
+    }
+
+
+def run_quantize_plan(plan):
+    # Sample: Execute BF16 conversion then Q8_0 and Q4_K_M quantization steps in order.
+    for key in ("convert_cmd", "q8_cmd", "q4_cmd"):
+        subprocess.run(plan[key], check=True)
+    return {"bf16_gguf": plan["bf16_gguf"], "q8_gguf": plan["q8_gguf"], "q4_gguf": plan["q4_gguf"]}

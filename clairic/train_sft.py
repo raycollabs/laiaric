@@ -1,0 +1,110 @@
+"""Sample: Validate 12B weight limit and configure 4-bit QLoRA SFT runs on WSL2 GPUs."""
+from dataclasses import dataclass
+
+
+@dataclass
+class SftConfig:
+    base_model: str
+    lora_r: int = 64
+    lora_alpha: int = 128
+    lora_dropout: float = 0.05
+    learning_rate: float = 1e-4
+    num_train_epochs: int = 2
+    per_device_train_batch_size: int = 1
+    gradient_accumulation_steps: int = 16
+    max_length: int = 8192
+    long_context_max_length: int = 32768
+    save_steps: int = 500
+    warmup_ratio: float = 0.03
+    load_in_4bit: bool = True
+
+
+def validate_model_limit(param_billions, max_billions=12.0):
+    # Sample: Check 9.0B -> ok. Check 27.0B -> raise ValueError MODEL_TOO_LARGE: 27.0B > 12.0B.
+    if float(param_billions) > float(max_billions):
+        raise ValueError(f"MODEL_TOO_LARGE: {param_billions}B > {max_billions}B")
+    return True
+
+
+def build_qlora_spec(cfg):
+    # Sample: Build QLoRA dict from SftConfig with rank 64, alpha 128, and assistant-only loss flag.
+    return {
+        "base_model": cfg.base_model,
+        "load_in_4bit": cfg.load_in_4bit,
+        "lora": {
+            "r": cfg.lora_r,
+            "lora_alpha": cfg.lora_alpha,
+            "lora_dropout": cfg.lora_dropout,
+            "target_modules": "all-linear",
+            "task_type": "CAUSAL_LM",
+        },
+        "train": {
+            "learning_rate": cfg.learning_rate,
+            "lr_scheduler_type": "cosine",
+            "warmup_ratio": cfg.warmup_ratio,
+            "num_train_epochs": cfg.num_train_epochs,
+            "per_device_train_batch_size": cfg.per_device_train_batch_size,
+            "gradient_accumulation_steps": cfg.gradient_accumulation_steps,
+            "max_length": cfg.max_length,
+            "save_steps": cfg.save_steps,
+            "assistant_only_loss": True,
+        },
+    }
+
+
+def run_sft(cfg, train_jsonl, val_jsonl, output_dir):
+    # Sample: Train 4-bit QLoRA adapter in WSL2 Ubuntu Python 3.11 and save adapter weights to output_dir.
+    import torch
+    from datasets import load_dataset
+    from peft import LoraConfig
+    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+    from trl import SFTConfig as TrlSFTConfig, SFTTrainer
+
+    bnb = BitsAndBytesConfig(
+        load_in_4bit=cfg.load_in_4bit,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_compute_dtype=torch.bfloat16,
+        bnb_4bit_use_double_quant=True,
+    )
+    tokenizer = AutoTokenizer.from_pretrained(cfg.base_model)
+    model = AutoModelForCausalLM.from_pretrained(
+        cfg.base_model,
+        quantization_config=bnb,
+        torch_dtype=torch.bfloat16,
+        device_map="auto",
+    )
+    lora_cfg = LoraConfig(
+        r=cfg.lora_r,
+        lora_alpha=cfg.lora_alpha,
+        lora_dropout=cfg.lora_dropout,
+        target_modules="all-linear",
+        task_type="CAUSAL_LM",
+    )
+    ds = load_dataset("json", data_files={"train": str(train_jsonl), "validation": str(val_jsonl)})
+    args = TrlSFTConfig(
+        output_dir=str(output_dir),
+        learning_rate=cfg.learning_rate,
+        lr_scheduler_type="cosine",
+        warmup_ratio=cfg.warmup_ratio,
+        num_train_epochs=cfg.num_train_epochs,
+        per_device_train_batch_size=cfg.per_device_train_batch_size,
+        gradient_accumulation_steps=cfg.gradient_accumulation_steps,
+        max_length=cfg.max_length,
+        save_steps=cfg.save_steps,
+        eval_strategy="steps",
+        eval_steps=cfg.save_steps,
+        bf16=True,
+        gradient_checkpointing=True,
+        assistant_only_loss=True,
+    )
+    trainer = SFTTrainer(
+        model=model,
+        args=args,
+        train_dataset=ds["train"],
+        eval_dataset=ds["validation"],
+        peft_config=lora_cfg,
+        processing_class=tokenizer,
+    )
+    trainer.train()
+    trainer.save_model(str(output_dir))
+    return str(output_dir)
