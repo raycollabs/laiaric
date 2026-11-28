@@ -65,13 +65,28 @@ def messages_to_prompt_completion(row):
     }
 
 
+def resolve_model_loader_spec(architectures):
+    # Sample: Choose AutoModelForImageTextToText and language_model linear regex for Qwen3_5ForConditionalGeneration.
+    archs = list(architectures or [])
+    if any("ForConditionalGeneration" in a for a in archs):
+        return (
+            "AutoModelForImageTextToText",
+            r"model\.language_model\.layers\.\d+\..*(in_proj_qkv|in_proj_z|in_proj_a|in_proj_b|out_proj|q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)",
+        )
+    return "AutoModelForCausalLM", "all-linear"
+
+
 def run_sft(cfg, train_jsonl, val_jsonl, output_dir, max_steps=-1):
     # Sample: Train 4-bit QLoRA adapter in WSL2 Ubuntu Python 3.11 and save adapter weights to output_dir.
     import torch
     from datasets import load_dataset
     from peft import LoraConfig
-    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+    from transformers import AutoConfig, AutoModelForCausalLM, AutoModelForImageTextToText, AutoTokenizer, BitsAndBytesConfig
     from trl import SFTConfig as TrlSFTConfig, SFTTrainer
+
+    model_cfg = AutoConfig.from_pretrained(cfg.base_model)
+    loader_name, target_mods = resolve_model_loader_spec(getattr(model_cfg, "architectures", []))
+    model_cls = AutoModelForImageTextToText if loader_name == "AutoModelForImageTextToText" else AutoModelForCausalLM
 
     bnb = BitsAndBytesConfig(
         load_in_4bit=cfg.load_in_4bit,
@@ -80,7 +95,7 @@ def run_sft(cfg, train_jsonl, val_jsonl, output_dir, max_steps=-1):
         bnb_4bit_use_double_quant=True,
     )
     tokenizer = AutoTokenizer.from_pretrained(cfg.base_model)
-    model = AutoModelForCausalLM.from_pretrained(
+    model = model_cls.from_pretrained(
         cfg.base_model,
         quantization_config=bnb,
         torch_dtype=torch.bfloat16,
@@ -90,7 +105,7 @@ def run_sft(cfg, train_jsonl, val_jsonl, output_dir, max_steps=-1):
         r=cfg.lora_r,
         lora_alpha=cfg.lora_alpha,
         lora_dropout=cfg.lora_dropout,
-        target_modules="all-linear",
+        target_modules=target_mods,
         task_type="CAUSAL_LM",
     )
     raw_ds = load_dataset("json", data_files={"train": str(train_jsonl), "validation": str(val_jsonl)})

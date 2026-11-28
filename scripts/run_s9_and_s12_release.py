@@ -12,10 +12,15 @@ def merge_lora_to_bf16(base_model, adapter_dir, merged_dir):
     # Sample: Load base_model and PEFT LoRA adapter from adapter_dir, merge weights, and save BF16 folder.
     import torch
     from peft import PeftModel
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoConfig, AutoModelForCausalLM, AutoModelForImageTextToText, AutoTokenizer
+    from clairic.train_sft import resolve_model_loader_spec
+
+    model_cfg = AutoConfig.from_pretrained(base_model)
+    loader_name, _ = resolve_model_loader_spec(getattr(model_cfg, "architectures", []))
+    model_cls = AutoModelForImageTextToText if loader_name == "AutoModelForImageTextToText" else AutoModelForCausalLM
 
     tokenizer = AutoTokenizer.from_pretrained(base_model)
-    base = AutoModelForCausalLM.from_pretrained(base_model, torch_dtype=torch.bfloat16, device_map="cpu")
+    base = model_cls.from_pretrained(base_model, torch_dtype=torch.bfloat16, device_map="cpu")
     merged = PeftModel.from_pretrained(base, str(adapter_dir)).merge_and_unload()
     out = Path(merged_dir)
     out.mkdir(parents=True, exist_ok=True)
