@@ -1,10 +1,11 @@
-"""Sample: Enforce dataset license rules, refuse test-only datasets, and build safe Durai S3 pairs."""
+"""Sample: Enforce dataset license rules, refuse test-only datasets, and mine non-private Durai S3 pairs."""
 import json
 from pathlib import Path
 
 from clairic.data_fetch import sha256_file
 from clairic.decontam import remove_eval_overlaps
-from clairic.durai_schemas import app_spec_schema
+from clairic.durai_schemas import app_spec_schema, failure_triage_schema, hillclimb_policy_candidate_schema
+from clairic.schema_augment import add_distractor_field, rename_field
 from clairic.scrub import assert_safe_source_path, deduplicate_texts, scrub_pii
 
 TEST_ONLY_DATASETS = frozenset({"paraloq/json_data_extraction"})
@@ -50,13 +51,97 @@ def collect_durai_contract_pairs(contracts_dir):
         pairs.append(
             {
                 "id": f"durai-contract-{path.stem}",
-                "source_id": f"durai/{path.name}",
+                "source_id": f"durai/contracts/{path.name}",
                 "license": "Apache-2.0",
                 "sha256": sha256_file(path),
                 "text": f"Durai contract file {path.name}: {json.dumps(doc, ensure_ascii=False)}",
                 "schema": schema,
             }
         )
+    return pairs
+
+
+def collect_durai_prompt_pairs(durai_root):
+    # Sample: Read Durai prompt samples, kinds, and packs outside Documents into schema-paired rows.
+    safe_root = assert_safe_source_path(durai_root)
+    root = _to_wsl_or_local(safe_root)
+    pairs = []
+
+    samples_file = root / "design/prompt/samples.json"
+    if samples_file.is_file():
+        assert_safe_source_path(str(samples_file))
+        data = json.loads(scrub_pii(samples_file.read_text(encoding="utf-8")))
+        digest = sha256_file(samples_file)
+        for sample in data.get("samples", []):
+            req_text = scrub_pii(str(sample.get("request_text", "")))
+            kind_key = str(sample.get("kind_key", "unknown"))
+            skey = str(sample.get("sample_key", len(pairs)))
+            pairs.append(
+                {
+                    "id": f"durai-prompt-{skey.lower()}",
+                    "source_id": "durai/design/prompt/samples.json",
+                    "license": "Apache-2.0",
+                    "sha256": digest,
+                    "text": f"User prompt ({skey}): {req_text} Mapped kind: {kind_key}.",
+                    "schema": app_spec_schema(),
+                }
+            )
+            variant_schema, _ = rename_field(app_spec_schema(), {"fields": {}}, "domain_profile", "prompt_kind")
+            variant_schema, _ = add_distractor_field(variant_schema, {"fields": {}}, "reviewer_note")
+            pairs.append(
+                {
+                    "id": f"durai-prompt-var-{skey.lower()}",
+                    "source_id": "durai/design/prompt/samples.json",
+                    "license": "Apache-2.0",
+                    "sha256": digest,
+                    "text": f"Durai context + prompt ({skey}): {req_text} Component kind {kind_key}.",
+                    "schema": variant_schema,
+                }
+            )
+
+    kinds_file = root / "design/prompt/kinds.json"
+    if kinds_file.is_file():
+        assert_safe_source_path(str(kinds_file))
+        kdata = json.loads(scrub_pii(kinds_file.read_text(encoding="utf-8")))
+        kdigest = sha256_file(kinds_file)
+        for item in kdata.get("kinds", []):
+            key = str(item.get("kind_key", ""))
+            desc = scrub_pii(str(item.get("description", "")))
+            pairs.append(
+                {
+                    "id": f"durai-kind-{key}",
+                    "source_id": "durai/design/prompt/kinds.json",
+                    "license": "Apache-2.0",
+                    "sha256": kdigest,
+                    "text": f"Durai kind {key} ({item.get('name', '')}): {desc}",
+                    "schema": hillclimb_policy_candidate_schema(),
+                }
+            )
+
+    packs_dir = root / "packs"
+    if packs_dir.is_dir():
+        for pack_file in sorted(packs_dir.glob("*.json")):
+            assert_safe_source_path(str(pack_file))
+            content = scrub_pii(pack_file.read_text(encoding="utf-8"))
+            pairs.append(
+                {
+                    "id": f"durai-pack-{pack_file.stem}",
+                    "source_id": f"durai/packs/{pack_file.name}",
+                    "license": "Apache-2.0",
+                    "sha256": sha256_file(pack_file),
+                    "text": f"Durai pack {pack_file.name}: {content[:6000]}",
+                    "schema": failure_triage_schema(),
+                }
+            )
+    return pairs
+
+
+def build_durai_s3_seed_pairs(durai_root):
+    # Sample: Combine Durai contracts, prompt samples, kinds, and packs into one S3 seed list.
+    root = _to_wsl_or_local(assert_safe_source_path(durai_root))
+    pairs = []
+    pairs.extend(collect_durai_contract_pairs(str(root / "contracts")))
+    pairs.extend(collect_durai_prompt_pairs(str(root)))
     return pairs
 
 
