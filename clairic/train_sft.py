@@ -51,12 +51,21 @@ def build_qlora_spec(cfg):
             "gradient_accumulation_steps": cfg.gradient_accumulation_steps,
             "max_length": cfg.max_length,
             "save_steps": cfg.save_steps,
-            "assistant_only_loss": True,
+            "completion_only_loss": True,
         },
     }
 
 
-def run_sft(cfg, train_jsonl, val_jsonl, output_dir):
+def messages_to_prompt_completion(row):
+    # Sample: Split 3-role messages list into prompt ([system, user]) and completion ([assistant]) dicts.
+    msgs = row.get("messages", [])
+    return {
+        "prompt": [m for m in msgs if m.get("role") != "assistant"],
+        "completion": [m for m in msgs if m.get("role") == "assistant"],
+    }
+
+
+def run_sft(cfg, train_jsonl, val_jsonl, output_dir, max_steps=-1):
     # Sample: Train 4-bit QLoRA adapter in WSL2 Ubuntu Python 3.11 and save adapter weights to output_dir.
     import torch
     from datasets import load_dataset
@@ -84,7 +93,8 @@ def run_sft(cfg, train_jsonl, val_jsonl, output_dir):
         target_modules="all-linear",
         task_type="CAUSAL_LM",
     )
-    ds = load_dataset("json", data_files={"train": str(train_jsonl), "validation": str(val_jsonl)})
+    raw_ds = load_dataset("json", data_files={"train": str(train_jsonl), "validation": str(val_jsonl)})
+    ds = raw_ds.map(messages_to_prompt_completion, remove_columns=["messages"])
     args = TrlSFTConfig(
         output_dir=str(output_dir),
         learning_rate=cfg.learning_rate,
@@ -95,11 +105,12 @@ def run_sft(cfg, train_jsonl, val_jsonl, output_dir):
         gradient_accumulation_steps=cfg.gradient_accumulation_steps,
         max_length=cfg.max_length,
         save_steps=cfg.save_steps,
+        max_steps=max_steps,
         eval_strategy="steps",
         eval_steps=cfg.save_steps,
         bf16=True,
         gradient_checkpointing=True,
-        assistant_only_loss=True,
+        completion_only_loss=True,
     )
     trainer = SFTTrainer(
         model=model,

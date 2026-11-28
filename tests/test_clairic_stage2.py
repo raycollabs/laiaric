@@ -8,7 +8,7 @@ from clairic.durai_schemas import DURAI_DOMAINS, envelope_schema_for, validate_t
 from clairic.export_gguf import build_quantize_plan
 from clairic.serve_local import select_with_laya
 from clairic.teacher_batch import build_anthropic_batch_request, build_local_teacher_request, filter_teacher_results
-from clairic.train_sft import SftConfig, validate_model_limit
+from clairic.train_sft import SftConfig, messages_to_prompt_completion, validate_model_limit
 
 
 class TestTeacherBatch(unittest.TestCase):
@@ -65,6 +65,9 @@ class TestTrainAndExport(unittest.TestCase):
         cfg = SftConfig(base_model="google/gemma-4-12B-it")
         self.assertEqual(cfg.lora_r, 64)
         self.assertEqual(cfg.lora_alpha, 128)
+        split = messages_to_prompt_completion({"messages": [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}, {"role": "assistant", "content": "a"}]})
+        self.assertEqual(len(split["prompt"]), 2)
+        self.assertEqual(split["completion"][0]["content"], "a")
 
     def test_quantize_commands_built(self):
         # Sample: Plan BF16 GGUF conversion plus Q8_0 and Q4_K_M quantize commands.
