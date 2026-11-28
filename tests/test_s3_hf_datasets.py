@@ -4,6 +4,7 @@ import unittest
 from clairic.label_verify import verify_label
 from clairic.s3_hf_datasets import (
     OPEN_TRAIN_SOURCES,
+    build_grounded_example_from_abr_row,
     build_grounded_example_from_text_json,
     normalize_hf_text_json_row,
     validate_train_source_list,
@@ -35,6 +36,20 @@ class TestS3HfDatasets(unittest.TestCase):
         self.assertTrue(check["ok"])
         self.assertIsNone(ex["gold"]["fields"]["reporter"]["value"])
         self.assertEqual(ex["gold"]["fields"]["actual"]["value"], "game crashes")
+
+    def test_abr_synthetic_grounds_exact_values_and_preserves_nulls(self):
+        # Sample: Ground abr-6024 row where product_name=GardenMate hose reel appears and discount=null has null evidence.
+        row = {
+            "id": "abr-0",
+            "text": "I bought the GardenMate hose reel on July 29, 2025 for 213.25 BRL.",
+            "schema": {"type": "object", "properties": {"product_name": {"type": ["string", "null"]}, "discount": {"type": ["string", "null"]}}},
+            "expected": {"product_name": "GardenMate hose reel", "discount": None},
+        }
+        ex = build_grounded_example_from_abr_row(row, idx=0)
+        self.assertIsNotNone(ex)
+        self.assertTrue(verify_label(ex["text"], ex["schema"], ex["gold"])["ok"])
+        self.assertIsNone(ex["gold"]["fields"]["discount"]["value"])
+        self.assertEqual(ex["gold"]["fields"]["product_name"]["evidence"], "GardenMate hose reel")
 
 
 if __name__ == "__main__":
