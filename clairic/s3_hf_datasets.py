@@ -1,4 +1,4 @@
-"""Sample: Load open Apache-2.0 Hugging Face extraction datasets into D:\hf-cache and merge into S3."""
+"""Sample: Load open Apache-2.0 Hugging Face extraction datasets into D:/hf-cache and merge into S3."""
 import json
 import os
 
@@ -46,6 +46,24 @@ def normalize_hf_text_json_row(row, idx, source_id="suneeldk/text-json", license
     }
 
 
+def _safe_arrow_rows(ds):
+    # Sample: Decode Hugging Face Arrow table columns with UTF-8 replace so Latin-1 bytes do not fail.
+    import pyarrow as pa
+    import pyarrow.compute as pc
+
+    table = ds.data.table if hasattr(ds.data, "table") else ds.data
+    cols = {}
+    for name in table.column_names:
+        col = table[name].combine_chunks()
+        if pa.types.is_string(col.type) or pa.types.is_large_string(col.type):
+            col = pc.cast(col, pa.large_binary())
+            cols[name] = [b.decode("utf-8", errors="replace") if b is not None else None for b in col.to_pylist()]
+        else:
+            cols[name] = col.to_pylist()
+    length = len(next(iter(cols.values()), []))
+    return [{name: cols[name][i] for name in cols} for i in range(length)]
+
+
 def fetch_suneeldk_text_json(eval_texts=(), limit=2000):
     # Sample: Download suneeldk/text-json into /mnt/d/hf-cache/datasets and remove 13-gram eval overlaps.
     from datasets import load_dataset
@@ -53,7 +71,7 @@ def fetch_suneeldk_text_json(eval_texts=(), limit=2000):
     assert_trainable_hf_dataset("suneeldk/text-json")
     ds = load_dataset("suneeldk/text-json", split="train", cache_dir=os.environ["HF_DATASETS_CACHE"])
     rows = []
-    for idx, row in enumerate(ds):
+    for idx, row in enumerate(_safe_arrow_rows(ds)):
         if limit is not None and idx >= limit:
             break
         item = normalize_hf_text_json_row(row, idx)
