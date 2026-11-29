@@ -26,6 +26,7 @@ language:
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Live Demo Space](https://img.shields.io/badge/Live%20Demo-Hugging%20Face%20Space-pink?logo=huggingface)](https://huggingface.co/spaces/xeditai/laiaric-demo)
+[![Agensi Skill](https://img.shields.io/badge/Agensi-Grounded%20Text--to--JSON-blueviolet?logo=sparkles)](https://agensi.io/skills/grounded-text-to-json-extractor)
 [![GitHub Repository](https://img.shields.io/badge/GitHub-raycollabs%2Flaiaric-black?logo=github)](https://github.com/raycollabs/laiaric)
 [![Hugging Face Base](https://img.shields.io/badge/Hugging%20Face-xeditai%2Flaiaric--open-yellow?logo=huggingface)](https://huggingface.co/xeditai/laiaric-open)
 [![Hugging Face GGUF](https://img.shields.io/badge/Hugging%20Face-xeditai%2Flaiaric--open--GGUF-orange?logo=huggingface)](https://huggingface.co/xeditai/laiaric-open-GGUF)
