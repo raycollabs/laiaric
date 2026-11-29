@@ -2,7 +2,7 @@
 import argparse
 import os
 from pathlib import Path
-from huggingface_hub import HfApi, HfFolder
+from huggingface_hub import HfApi, get_token
 
 def load_token_from_env():
     # Sample: Check os.environ and .env files for HF_TOKEN or fallback to stored huggingface token.
@@ -16,7 +16,7 @@ def load_token_from_env():
                 line = line.strip()
                 if line.startswith("HF_TOKEN="):
                     return line.split("=", 1)[1].strip().strip('"').strip("'")
-    return HfFolder.get_token()
+    return get_token()
 
 def upload_models(hf_org="xeditai", private=False):
     # Sample: Create Hugging Face repositories and upload BF16 SafeTensors and GGUF quants.
