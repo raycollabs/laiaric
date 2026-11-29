@@ -1,0 +1,11 @@
+# Sample: Ollama Modelfile for laiaric-open-Q8_0
+FROM ./laiaric-open-Q8_0.gguf
+
+PARAMETER temperature 0
+PARAMETER stop "<|im_end|>"
+PARAMETER stop "<|endoftext|>"
+
+TEMPLATE """<|im_start|>user
+{{ .Prompt }}<|im_end|>
+<|im_start|>assistant
+"""
