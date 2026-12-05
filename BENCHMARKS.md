@@ -44,3 +44,16 @@ python scripts/run_eval_on_server.py \
   --server-url http://127.0.0.1:8080/v1/chat/completions \
   --out reports/s10_laiaric_open_q8.json
 ```
+
+
+## 4. JSONSchemaBench GitHub Easy
+
+We ran the 4.3B `laiaric-open-Q8_0.gguf` model with llama.cpp b11836. Each test case asks the model to generate a value from a JSON Schema. We used the same 577 GitHub Easy cases in each run.
+
+| Test configuration | Valid JSON | Passed the schema check |
+| --- | ---: | ---: |
+| ⚪ Chat without schema constraints | 537/577 (93.07%) | 125/577 (21.66%) |
+| 🔵 Chat with schema constraints | 570/577 (98.79%) | 540/577 (93.59%) |
+| 🟢 Chat with schema constraints and up to two retries | 577/577 (100.00%) | 553/577 (95.84%) |
+
+Send the full schema to the decoder. Check each response with an independent validator. If a response fails, send the validation error in the retry prompt. The retry procedure recovered 13 of the 37 initial failures. It used 65 more requests. The 95.84% score applies to this llama.cpp test procedure. [Full benchmark report](https://huggingface.co/xeditai/laiaric-open-GGUF#jsonschemabench-github-easy)
