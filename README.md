@@ -135,6 +135,16 @@ Domain Field F1:
 
 ## 4. Operating Instructions
 
+### Run Laiaric-24B with Ollama
+
+The standalone Q4_K_S build is a 13.55 GB download. Run it locally with Ollama.
+
+```bash
+ollama run xeditai/laiaric-24b
+```
+
+[Ollama model](https://ollama.com/xeditai/laiaric-24b) · [24B benchmark results](BENCHMARKS.md#5-laiaric-24b-on-jsonschemabench) · [Release discussion](https://huggingface.co/xeditai/laiaric-24b-GGUF/discussions/1)
+
 ### 4.1 Python (Transformers)
 
 Use the code below to run `laiaric-open` with PyTorch:

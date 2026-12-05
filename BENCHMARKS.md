@@ -57,3 +57,16 @@ We ran the 4.3B `laiaric-open-Q8_0.gguf` model with llama.cpp b11836. Each test 
 | 🟢 Chat with schema constraints and up to two retries | 577/577 (100.00%) | 553/577 (95.84%) |
 
 Send the full schema to the decoder. Check each response with an independent validator. If a response fails, send the validation error in the retry prompt. The retry procedure recovered 13 of the 37 initial failures. It used 65 more requests. The 95.84% score applies to this llama.cpp test procedure. [Full benchmark report](https://huggingface.co/xeditai/laiaric-open-GGUF#jsonschemabench-github-easy)
+
+## 5. Laiaric-24B on JSONSchemaBench
+
+We tested the standalone `laiaric-24b-Q4_K_S.gguf` on the same 577 schemas. The test used llama.cpp b11836, a custom prompt, and an independent JSON Schema validator.
+
+| Test configuration | Valid JSON | Passed the schema check |
+| --- | ---: | ---: |
+| ⚪ Chat without schema constraints | 492/577 (85.27%) | 121/577 (20.97%) |
+| 🟣 Chat with two examples and no schema constraints | 503/577 (87.18%) | 128/577 (22.18%) |
+| 🔵 Chat with schema constraints | 566/577 (98.09%) | 544/577 (94.28%) |
+| 🟢 Schema constraints with up to two retries | 575/577 (99.65%) | 556/577 (96.36%) |
+
+The retry procedure recovered 12 of 33 first-pass failures. The 96.36% score measures the model, decoder, validator, and retry procedure together. [Full 24B benchmark report](https://huggingface.co/xeditai/laiaric-24b-GGUF#jsonschemabench-github-easy)
